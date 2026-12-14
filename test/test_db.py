@@ -1,17 +1,21 @@
+import os
 import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 def run_script(commands):
-    process = subprocess.Popen(
-        ['./db'], 
-        stdin=subprocess.PIPE, 
-        stdout=subprocess.PIPE, 
-        stderr=subprocess.STDOUT,
-        text=True,
-        bufsize=0
-    )
     input_data = '\n'.join(commands) + '\n'
-    stdout_data, _ = process.communicate(input=input_data)
-    return stdout_data.splitlines()
+    executable = Path(__file__).resolve().with_name('db.exe' if os.name == 'nt' else 'db')
+    with TemporaryDirectory() as directory:
+        result = subprocess.run(
+            [str(executable), str(Path(directory) / 'test.db')],
+            input=input_data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=True,
+        )
+    return result.stdout.splitlines()
 
 # Your existing test functions unchanged:
 def test_inserts_and_selects():
@@ -108,6 +112,45 @@ def run_all_tests():
     print(f"Tests failed: {len(failed)}")
     for f in failed:
         print(f"  - {f[0]}: {f[1]}")
+
+def test_prints_one_node_btree():
+    script = [
+        "insert 3 user3 person3@example.com",
+        "insert 1 user1 person1@example.com",
+        "insert 2 user2 person2@example.com",
+        ".btree",
+        ".exit"
+    ]
+
+    result = run_script(script)
+
+    assert result == [
+        "FeatherDB-Test > Executed.",
+        "FeatherDB-Test > Executed.",
+        "FeatherDB-Test > Executed.",
+        "FeatherDB-Test > Tree:",
+        "leaf (size 3)",
+        "  - 0 : 3",
+        "  - 1 : 1",
+        "  - 2 : 2",
+        "FeatherDB-Test > "
+    ]
+
+def test_prints_constants():
+    script = [".constants", ".exit"]
+
+    result = run_script(script)
+
+    assert result == [
+        "FeatherDB-Test > Constants:",
+        "ROW_SIZE: 293",
+        "COMMON_NODE_HEADER_SIZE: 6",
+        "LEAF_NODE_HEADER_SIZE: 10",
+        "LEAF_NODE_CELL_SIZE: 297",
+        "LEAF_NODE_SPACE_FOR_CELLS: 4086",
+        "LEAF_NODE_MAX_CELLS: 13",
+        "FeatherDB-Test > "
+    ]
 
 if __name__ == "__main__":
     run_all_tests()
